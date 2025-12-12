@@ -26,6 +26,7 @@ from textwrap import dedent
 
 import colorama
 import executing
+import time
 from pygments import highlight
 
 # See https://gist.github.com/XVilka/8346728 for color support in various
@@ -197,13 +198,14 @@ class IceCreamDebugger:
     def __init__(self, prefix=DEFAULT_PREFIX,
                  outputFunction=DEFAULT_OUTPUT_FUNCTION,
                  argToStringFunction=argumentToString, includeContext=False,
-                 contextAbsPath=False):
+                 contextAbsPath=False, includeTime=False):
         self.enabled = True
         self.prefix = prefix
         self.includeContext = includeContext
         self.outputFunction = outputFunction
         self.argToStringFunction = argToStringFunction
         self.contextAbsPath = contextAbsPath
+        self.includeTime = includeTime
 
     def __call__(self, *args):
         if self.enabled:
@@ -234,8 +236,14 @@ class IceCreamDebugger:
         else:
             if not self.includeContext:
                 context = ''
-            out = self._formatArgs(
-                callFrame, prefix, context, args)
+            if self.includeTime:
+                import time
+                start_time = time.perf_counter()
+                out = self._formatArgs(callFrame, prefix, context, args)
+                duration = time.perf_counter() - start_time
+                out += ' <' + self._formatDuration(duration) + '>'
+            else:
+                out = self._formatArgs(callFrame, prefix, context, args)
 
         return out
 
@@ -256,6 +264,16 @@ class IceCreamDebugger:
 
         out = self._constructArgumentOutput(prefix, context, pairs)
         return out
+
+    def _formatDuration(self, seconds):
+        if seconds < 0.001:
+            return '%.3fms' % (seconds * 1000)
+        elif seconds < 60:
+            return '%.3fs' % seconds
+        else:
+            minutes = int(seconds // 60)
+            secs = seconds % 60
+            return '%dm%.3fs' % (minutes, secs)
 
     def _constructArgumentOutput(self, prefix, context, pairs):
         def argPrefix(arg):
@@ -332,6 +350,16 @@ class IceCreamDebugger:
         formatted = now.strftime('%H:%M:%S.%f')[:-3]
         return ' at %s' % formatted
 
+    def _formatDuration(self, seconds):
+        if seconds < 0.001:
+            return '%.3fms' % (seconds * 1000)
+        elif seconds < 60:
+            return '%.3fs' % seconds
+        else:
+            minutes = int(seconds // 60)
+            secs = seconds % 60
+            return '%dm%.3fs' % (minutes, secs)
+
     def _getContext(self, callFrame):
         frameInfo = inspect.getframeinfo(callFrame)
         lineNumber = frameInfo.lineno
@@ -348,7 +376,7 @@ class IceCreamDebugger:
 
     def configureOutput(self, prefix=_absent, outputFunction=_absent,
                         argToStringFunction=_absent, includeContext=_absent,
-                        contextAbsPath=_absent):
+                        contextAbsPath=_absent, includeTime=_absent):
         noParameterProvided = all(
             v is _absent for k, v in locals().items() if k != 'self')
         if noParameterProvided:
@@ -368,6 +396,9 @@ class IceCreamDebugger:
 
         if contextAbsPath is not _absent:
             self.contextAbsPath = contextAbsPath
+
+        if includeTime is not _absent:
+            self.includeTime = includeTime
 
 
 ic = IceCreamDebugger()
